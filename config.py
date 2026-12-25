@@ -1,39 +1,34 @@
-"""Preferencias guardadas en %APPDATA%\\GameHub\\config.json."""
+"""Preferencias guardadas en %APPDATA%\\GLauncher\\config.json."""
 import copy
 import json
 import os
 from pathlib import Path
 
-PATH = Path(os.environ["APPDATA"]) / "GameHub" / "config.json"
+PATH = Path(os.environ["APPDATA"]) / "GLauncher" / "config.json"
+OLD = Path(os.environ["APPDATA"]) / "GameHub" / "config.json"  # cuando era parte de Game Hub
 DEFAULTS = {
-    # opacidades iniciales, en %; después cada widget guarda las suyas en "layout"
-    "background": 85,
-    "lyrics_background": 0,  # la letra suele quererse sin fondo
-    "content": 100,
-    "click_through": False,
-    "include_calls": True,
     "favorites": [],  # juegos favoritos, por tienda e identificador: "steam_730"
-    "excluded": [],  # juegos que no se quieren ver en el launcher
-    "launcher_sort": "recent",
-    "launcher_geometry": "",  # tamaño y posición de su ventana
-    "achievements_view": "all",  # todos, en curso o completados
+    "excluded": [],  # juegos que no se quieren ver
     "choices": {},  # con qué cuenta abrir un juego, si no es la habitual
+    "sort": "recent",
+    "reversed": False,  # orden al revés
+    "place": None,  # [x, y, ancho, alto] de la ventana
+    "maximized": False,
+    "startup_added": False,  # si ya se apuntó una vez al inicio de Windows
 }
 
 
-def load():
+def _read(path):
     try:
-        data = json.loads(PATH.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        data = {}
-    if not isinstance(data, dict):
-        data = {}
-    result = {key: data.get(key, copy.deepcopy(value)) for key, value in DEFAULTS.items()}
-    # nombre -> {"shown", "pinned", "pos", "background", "content"}
-    result["layout"] = dict(data.get("layout") or {})
-    result["layout"].pop("juegos", None)  # antes era un widget; ahora es el launcher
-    result["layout"].setdefault("guia", {"shown": False})  # aparece al pedir una guía
-    return result
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def load():
+    data = _read(PATH if PATH.is_file() else OLD)
+    return {key: data.get(key, copy.deepcopy(value)) for key, value in DEFAULTS.items()}
 
 
 def save(data):

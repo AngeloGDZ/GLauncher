@@ -1,6 +1,6 @@
 """Cuentas de Steam y Epic guardadas en AccountSwitcher, y cómo abrir juegos con ellas.
 
-Game Hub solo lee su configuración. El cambio de cuenta lo hace siempre AccSwitch.exe.
+GLauncher solo lee su configuración. El cambio de cuenta lo hace siempre AccSwitch.exe.
 """
 import json
 import os

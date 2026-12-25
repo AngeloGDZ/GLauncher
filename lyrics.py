@@ -1,4 +1,4 @@
-"""Letras de LRCLIB (lrclib.net), guardadas en %APPDATA%\\GameHub\\lyrics.
+"""Letras de LRCLIB (lrclib.net), guardadas en %APPDATA%\\GLauncher\\lyrics.
 
 Solo se envían a ese servicio el título, el artista y la duración de la canción.
 """
@@ -68,7 +68,7 @@ def _request(endpoint, **params):
     """JSON de la respuesta, o None si no existe. Otros fallos lanzan OSError o ValueError."""
     request = urllib.request.Request(
         API + endpoint + "?" + urllib.parse.urlencode(params),
-        headers={"User-Agent": "GameHub/1.0"})
+        headers={"User-Agent": "GLauncher/1.0"})
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
             return json.load(response)

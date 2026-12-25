@@ -4,12 +4,12 @@ Dentro de un mismo filtro basta con cumplir una opción; entre filtros distintos
 """
 import time
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QAbstractItemView, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
+    QAbstractItemView, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
     QSizePolicy, QVBoxLayout, QWidget)
 
-from ui import label, row_button, scroll_column
+from hud import HudButton, Popup, label, row_button, scroll_column
 
 SCORES = ("90 o más", "De 80 a 89", "De 70 a 79", "De 60 a 69", "Menos de 60")
 TIMES = ("Sin jugar", "Menos de 2 h", "De 2 a 10 h", "De 10 a 50 h", "De 50 a 100 h",
@@ -36,6 +36,7 @@ SPANISH = {
     "Warfare": "Bélico", "Business": "Negocios", "Kids": "Infantil", "Party": "Fiesta",
     "Thriller": "Suspense", "Educational": "Educativo", "Non-fiction": "No ficción",
     "4X (explore, expand, exploit, and exterminate)": "4X", "Erotic": "Erótico"}
+PRICE, PAID, FREE = "price", "paid", "free"  # solo para quitar los gratuitos
 SEARCH_FROM = 12  # opciones a partir de las que un filtro tiene buscador
 
 
@@ -62,6 +63,7 @@ def traits(game, progress):
         "last": set(last) if game.played else {LAST[4]},
         "progress": {PROGRESS[3] if best is None else PROGRESS[0] if best == 1
                      else PROGRESS[1] if best else PROGRESS[2]},
+        PRICE: {FREE if game.free else PAID},
         "developer": set(game.developers), "publisher": set(game.publishers)}
 
 
@@ -103,10 +105,9 @@ class _Section(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(4)
         box.setAlignment(Qt.AlignTop)
-        self.header = row_button(self.name, False)
+        self.header = row_button(self.name, False, "option")
         self.header.toggled.connect(self._fold)
-        self.header.setCheckable(True)
-        self.search = QLineEdit(placeholderText=f"Buscar en {self.name.lower()}",
+        self.search = QLineEdit(objectName="boxed", placeholderText=f"Buscar en {self.name.lower()}",
                                 clearButtonEnabled=True)
         self.search.setAccessibleName(f"Buscar en {self.name.lower()}")
         self.search.textChanged.connect(lambda: self.refresh())
@@ -121,6 +122,7 @@ class _Section(QWidget):
         for widget in (self.search, self.options, self.empty):
             widget.setVisible(opened)
         self.refresh()
+        QTimer.singleShot(0, self.panel._fit)
 
     def set_names(self, names):
         """Todas las opciones que existen en la biblioteca."""
@@ -140,8 +142,7 @@ class _Section(QWidget):
 
     def refresh(self):
         chosen = self.panel.chosen.get(self.field, set())
-        self.header.setText(("▾  " if self.header.isChecked() else "▸  ") + self.name
-                            + (f"  ({len(chosen)})" if chosen else ""))
+        self.header.setText(self.name + (f"  ({len(chosen)})" if chosen else ""))
         if not self.header.isChecked():
             return
         counts = self.panel.counts(self.field)
@@ -162,33 +163,64 @@ class _Section(QWidget):
         self.empty.setVisible(not shown)
 
 
-class FilterPanel(QWidget):
+class FilterPanel(Popup):
+    """Desplegable: no ocupa sitio en la ventana y se cierra al pulsar fuera."""
     changed = Signal()
-    WIDTH = 250
+    closed = Signal()
 
-    def __init__(self):
-        super().__init__(objectName="side")
-        self.setAttribute(Qt.WA_StyledBackground)
+    def __init__(self, parent):
+        super().__init__(parent)
         self.setFixedWidth(self.WIDTH)
+        self._room = 600  # alto máximo
         self.chosen = {}  # campo -> opciones marcadas
         self._traits = []  # de los juegos que se están filtrando
-        box = QVBoxLayout(self)
-        box.setContentsMargins(14, 16, 6, 12)
-        box.setSpacing(10)
+        self.box.setContentsMargins(16, 13, 8, 15)
+        self.box.setSpacing(10)
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 8, 0)
         row.addWidget(label("Filtros", "heading"))
         row.addStretch()
-        self.clear_button = QPushButton("Limpiar")
+        self.clear_button = HudButton("Limpiar", "chip")
         self.clear_button.clicked.connect(self.clear)
         row.addWidget(self.clear_button)
-        box.addLayout(row)
-        area, column = scroll_column()
+        self.box.addLayout(row)
+        self.free = _Options()
+        self.free.setFixedHeight(28)
+        self.free.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        item = QListWidgetItem()
+        item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+        item.setData(Qt.UserRole, PAID)
+        item.setSizeHint(QSize(50, 26))
+        self.free.addItem(item)
+        self.free.toggled.connect(lambda name: self.toggle(PRICE, name))
+        self.box.addWidget(self.free)
+        self.area, column = scroll_column()
         self.sections = {field: _Section(self, field) for field in FIELDS}
         for section in self.sections.values():
             column.addWidget(section)
-        box.addWidget(area, 1)
+        self.box.addWidget(self.area, 1)
         self.sections["genre"].header.setChecked(True)
+
+    def open_below(self, button):
+        """Bajo el botón, alineado con su borde derecho y sin salirse de la ventana."""
+        corner = button.mapToGlobal(QPoint(button.width(), button.height() + 6))
+        window = button.window()
+        self._room = max(260, window.mapToGlobal(window.rect().bottomLeft()).y() - corner.y() - 12)
+        self._fit()
+        self.move(corner.x() - self.width(), corner.y())
+        self.show()
+        QTimer.singleShot(0, self._fit)
+
+    def _fit(self):
+        """Tan alto como su contenido, hasta donde llega la ventana."""
+        margins = self.box.contentsMargins()
+        needed = (margins.top() + margins.bottom() + self.clear_button.height()
+                  + 2 * self.box.spacing() + self.free.height() + self.area.widget().sizeHint().height())
+        self.setFixedHeight(min(needed, self._room))
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self.closed.emit()
 
     @property
     def active(self):
@@ -231,5 +263,9 @@ class FilterPanel(QWidget):
     def show_counts(self, traits):
         self._traits = traits
         self.clear_button.setEnabled(bool(self.chosen))
+        item = self.free.item(0)
+        item.setText(f"Quitar los gratis de Steam  ({self.counts(PRICE).get(FREE, 0)})")
+        item.setCheckState(Qt.Checked if PRICE in self.chosen else Qt.Unchecked)
         for section in self.sections.values():
             section.refresh()
+        QTimer.singleShot(0, self._fit)

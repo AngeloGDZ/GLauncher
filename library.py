@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import accounts as switcher
+from steamdata import free_apps
 
 STORES = {"steam": "Steam", "epic": "Epic", "gog": "GOG", "amazon": "Amazon", "ea": "EA",
           "ubisoft": "Ubisoft", "riot": "Riot"}
@@ -41,6 +42,7 @@ class Copy:
     owners: dict = field(default_factory=dict)  # cuenta -> minutos jugados
     command: list = field(default_factory=list)
     related: tuple = ()
+    free: bool = False  # gratuito en Steam
 
     @property
     def key(self):
@@ -77,6 +79,7 @@ class Game:
         self.minutes = sum(c.minutes for c in self.copies)
         self.played = max(c.played for c in self.copies)
         self.search = simplify(self.title)
+        self.free = any(c.free for c in self.copies)
         self.genres = self.themes = self.developers = self.publishers = ()
         self.year = self.score = 0
 
@@ -302,6 +305,10 @@ def _add_steam(copies, titles, known):
             copy.owners[account_id] = minutes
             copy.minutes = sum(copy.owners.values())
             copy.played = max(copy.played, last)
+
+    free = free_apps(steam)
+    for copy in copies.values():
+        copy.free = copy.store == "steam" and copy.id in free
 
 
 # --- Resto de launchers ---

@@ -4,33 +4,26 @@ import winreg
 from pathlib import Path
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-VALUE = "GameHub"
+VALUE = "GLauncher"
+PYTHON = Path(sys.executable).with_name("pythonw.exe")  # no abre consola
+MAIN = Path(__file__).resolve().with_name("main.py")
 
 
-def command():
-    """pythonw no abre consola; --background arranca sin mostrar la capa."""
-    python = Path(sys.executable).with_name("pythonw.exe")
-    return f'"{python}" "{Path(__file__).resolve().with_name("main.py")}" --background'
+def register(first):
+    """Se apunta la primera vez; después solo corrige la ruta, por si se quitó a propósito.
 
-
-def enabled():
+    Devuelve si quedó hecho.
+    """
+    command = f'"{PYTHON}" "{MAIN}"'
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
-            return winreg.QueryValueEx(key, VALUE)[0] == command()
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0,
+                                winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
+            try:
+                current = winreg.QueryValueEx(key, VALUE)[0]
+            except FileNotFoundError:
+                current = None
+            if current != command and (first or current is not None):
+                winreg.SetValueEx(key, VALUE, 0, winreg.REG_SZ, command)
     except OSError:
         return False
-
-
-def set_enabled(on):
-    """Devuelve si el cambio quedó aplicado."""
-    try:
-        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
-            if on:
-                winreg.SetValueEx(key, VALUE, 0, winreg.REG_SZ, command())
-            else:
-                winreg.DeleteValue(key, VALUE)
-    except FileNotFoundError:
-        pass  # ya estaba desactivado
-    except OSError:
-        return False
-    return enabled() == on
+    return True

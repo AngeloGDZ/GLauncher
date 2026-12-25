@@ -1,13 +1,14 @@
 """Portadas de los juegos y fotos de las cuentas, listas para dibujar."""
 from collections import OrderedDict
 
-from PySide6.QtCore import QObject, QRect, QRectF, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtCore import (
+    QCoreApplication, QObject, QRect, QRectF, QRunnable, Qt, QThread, QThreadPool, Signal)
 from PySide6.QtGui import QBrush, QColor, QImage, QImageReader, QPainter, QPainterPath, QPixmap
 
 import accounts
+from hud import chamfer
 
-ACCENT = "#f2b544"
-AVATAR = 28
+AVATAR = 26
 
 
 class _Signals(QObject):
@@ -15,9 +16,9 @@ class _Signals(QObject):
 
 
 class _CoverJob(QRunnable):
-    def __init__(self, path, size, radius, signals):
+    def __init__(self, path, size, cut, signals):
         super().__init__()
-        self.path, self.size, self.radius, self.signals = path, size, radius, signals
+        self.path, self.size, self.cut, self.signals = path, size, cut, signals
 
     def run(self):
         reader = QImageReader(self.path)
@@ -31,13 +32,12 @@ class _CoverJob(QRunnable):
             pass  # la aplicación se está cerrando
 
     def _trimmed(self, image):
-        """A la medida exacta y con esquinas redondas, para que dibujarla sea inmediato."""
+        """A la medida exacta y con esquinas cortadas, para que dibujarla sea inmediato."""
         if image.isNull():
             return image
         result = QImage(self.size, QImage.Format_ARGB32_Premultiplied)
         result.fill(Qt.transparent)
-        shape = QPainterPath()
-        shape.addRoundedRect(QRectF(result.rect()), self.radius, self.radius)
+        shape = chamfer(QRectF(result.rect()), self.cut, every=True)
         place = image.rect()
         place.moveCenter(result.rect().center())
         painter = QPainter(result)
@@ -48,24 +48,64 @@ class _CoverJob(QRunnable):
         return result
 
 
+class _PreviewJob(QRunnable):
+    """Miniaturas de toda la biblioteca, una tras otra y sin prisa."""
+
+    def __init__(self, paths, size, covers):
+        super().__init__()
+        self.paths, self.size, self.covers = paths, size, covers
+
+    def run(self):
+        for path in self.paths:
+            if self.covers.stopped:
+                return
+            reader = QImageReader(path)
+            reader.setScaledSize(self.size)
+            image = reader.read()
+            if not image.isNull():
+                self.covers.previews[path] = image.convertToFormat(QImage.Format_RGB16)
+
+
 class Covers(QObject):
-    """Portadas cargadas en segundo plano, solo las que se van viendo."""
+    """Portadas cargadas en segundo plano, solo las que se van viendo.
+
+    Las miniaturas de `prepare` sirven para los desplazamientos demasiado rápidos.
+    """
     LIMIT = 240
     loaded = Signal()
 
-    def __init__(self, size, radius=8):
+    def __init__(self, size, cut=7):
         super().__init__()
-        self.size, self.radius = size, radius
+        self.size, self.cut = size, cut
         self._images = OrderedDict()
+        self._turn = 0
         self._signals = _Signals()
         self._signals.ready.connect(self._store)
         self._pool = QThreadPool(self, maxThreadCount=2)
+        self.previews = {}
+        self.hurry = False  # con prisa no se cargan portadas que ya tengan miniatura
+        self.stopped = False
+        self._slow_pool = QThreadPool(self, maxThreadCount=1)
+        self._slow_pool.setThreadPriority(QThread.LowPriority)
+        QCoreApplication.instance().aboutToQuit.connect(self._stop)
+
+    def _stop(self):
+        self.stopped = True
+
+    def prepare(self, paths):
+        """Prepara en segundo plano las miniaturas que falten."""
+        missing = [p for p in dict.fromkeys(paths) if p and p not in self.previews]
+        if missing:
+            self._slow_pool.start(_PreviewJob(missing, self.size / 2, self))
 
     def get(self, path, ratio):
         if path not in self._images:
+            if self.hurry and path in self.previews:
+                return None
             self._images[path] = None
+            self._turn += 1  # primero la última pedida: es la que se está viendo
             self._pool.start(_CoverJob(
-                path, self.size * ratio, self.radius * ratio, self._signals))
+                path, self.size * ratio, self.cut * ratio, self._signals), self._turn)
             while len(self._images) > self.LIMIT:
                 self._images.popitem(last=False)
         else:
@@ -91,11 +131,14 @@ class Avatars:
         self._images.clear()
 
     def draw(self, painter, x, y, account):
-        ratio = painter.device().devicePixelRatioF()
+        painter.drawPixmap(QRect(x, y, AVATAR, AVATAR), self.get(
+            account, painter.device().devicePixelRatioF()))
+
+    def get(self, account, ratio):
         key = account.id, ratio
         if key not in self._images:
             self._images[key] = self._round(account, ratio)
-        painter.drawPixmap(QRect(x, y, AVATAR, AVATAR), self._images[key])
+        return self._images[key]
 
     @staticmethod
     def _round(account, ratio):
