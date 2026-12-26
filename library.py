@@ -19,6 +19,16 @@ from steamdata import free_apps
 STORES = {"steam": "Steam", "epic": "Epic", "gog": "GOG", "amazon": "Amazon", "ea": "EA",
           "ubisoft": "Ubisoft", "riot": "Riot"}
 GALAXY_NAMES = {"origin": "ea", "uplay": "ubisoft"}  # Galaxy usa los nombres antiguos
+# Programa de cada tienda, página para conseguirlo y orden que abre la instalación de un juego
+CLIENTS = {
+    "steam": ("Steam", "https://store.steampowered.com/about/", "steam://install/{}"),
+    "epic": ("Epic Games Launcher", "https://store.epicgames.com/download",
+             "com.epicgames.launcher://apps/{}?action=install"),
+    "gog": ("GOG Galaxy", "https://www.gog.com/galaxy", "goggalaxy://openGameView/gog_{}"),
+    "amazon": ("Amazon Games", "https://gaming.amazon.com/amazon-games-app",
+               "amazon-games://install/{}"),
+    "ea": ("EA app", "https://www.ea.com/ea-app", "origin2://library/open"),
+    "ubisoft": ("Ubisoft Connect", "https://www.ubisoft.com/ubisoft-connect", "uplay://install/{}")}
 NOT_GAMES = {"228980"}  # Steamworks Common Redistributables
 STEAM_COVERS = ("library_600x900.jpg", "library_capsule.jpg")
 STEAM_ID_BASE = 76561197960265728
@@ -43,6 +53,7 @@ class Copy:
     command: list = field(default_factory=list)
     related: tuple = ()
     free: bool = False  # gratuito en Steam
+    downloading: bool = False  # a medio descargar en Steam
 
     @property
     def key(self):
@@ -53,16 +64,24 @@ class Copy:
         return bool(self.folder)
 
     def open(self):
-        """Juega, o muestra su ficha si no está instalado. Con la sesión que haya."""
+        """Juega, con la sesión que haya."""
         if self.command:
             subprocess.Popen(self.command)
         elif self.store == "steam":
-            os.startfile(f"steam://rungameid/{self.id}" if self.installed
-                         else f"steam://nav/games/details/{self.id}")
-        elif self.store == "epic" and self.installed:
+            os.startfile(f"steam://rungameid/{self.id}")
+        elif self.store == "epic":
             os.startfile(f"com.epicgames.launcher://apps/{self.id}?action=launch&silent=true")
         else:
             os.startfile(f"goggalaxy://openGameView/{self.galaxy_key}")
+
+    def install(self):
+        """Pide a su tienda que lo descargue. Es ella la que pregunta dónde y lo confirma."""
+        if self.downloading:
+            os.startfile("steam://nav/downloads")
+        elif self.store == "gog" and switcher.is_running("GalaxyClient.exe"):
+            subprocess.Popen([str(_galaxy_client()), f"/gameId={self.id}", "/command=installGame"])
+        else:  # Galaxy solo atiende la orden de instalar si ya estaba abierto
+            os.startfile(CLIENTS[self.store][2].format(self.id))
 
 
 @dataclass
@@ -96,6 +115,19 @@ class Game:
         released = first("releaseDate")
         if released:  # puede ser anterior a 1970
             self.year = (datetime(1970, 1, 1) + timedelta(seconds=released)).year
+
+
+def ready_clients():
+    """Tiendas cuyo programa está instalado, según las direcciones que Windows sabe abrir."""
+    ready = set()
+    for store, (_, _, address) in CLIENTS.items():
+        try:
+            if winreg.QueryValue(winreg.HKEY_CLASSES_ROOT,
+                                 address.partition(":")[0] + r"\shell\open\command"):
+                ready.add(store)
+        except OSError:
+            continue
+    return ready
 
 
 def simplify(title):
@@ -268,7 +300,10 @@ def _add_steam(copies, titles, known):
             if not appid or not name or appid in NOT_GAMES:
                 continue
             copy = copies.setdefault(f"steam_{appid}", Copy("steam", appid, name))
-            copy.folder = str(library / "steamapps" / "common" / app.get("installdir", ""))
+            if _number(app.get("stateflags", "4")) & 4:  # instalado del todo
+                copy.folder = str(library / "steamapps" / "common" / app.get("installdir", ""))
+            else:
+                copy.downloading = True
             copy.cover = _steam_cover(steam, appid) or copy.cover
             if app.get("lastowner") in accounts:
                 copy.owners.setdefault(accounts[app["lastowner"]].id, 0)

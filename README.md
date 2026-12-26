@@ -1,3 +1,5 @@
+<p align="center"><img src="banner.jpg" width="640" alt="GLauncher"></p>
+
 # GLauncher
 
 Launcher para Windows que reúne en una ventana los juegos de Steam, Epic, GOG, Amazon, EA, Ubisoft
@@ -19,19 +21,21 @@ Aplicaciones → Inicio.
 
 ## Qué hace
 
-- **Biblioteca:** instalados, no instalados, favoritos, todos y excluidos, por tienda y por cuenta.
+- **Biblioteca:** todos, instalados, no instalados, favoritos y excluidos. El clic
+  izquierdo elige una tienda o cuenta; el derecho suma otras o las quita.
 - **Buscar y ordenar:** busca en todas las bibliotecas (`Ctrl+F`); ordena por recientes, nombre,
   tiempo de juego, logros, año o nota, en los dos sentidos.
 - **Al azar:** recorre los juegos de la lista y se detiene en uno.
 - **Filtros:** quitar los gratis de Steam, género, tema, año, nota, tiempo jugado, última vez, logros, desarrollador y editora.
 - **Jugar:** doble clic, `Intro` o el botón. La ficha permite elegir con qué cuenta se abre.
+- **Descargar:** abre la instalación del juego en el programa de su tienda, donde se confirma.
 - **Mientras juegas:** la aplicación se cierra para no gastar memoria y queda solo un proceso mínimo
   (`waiting.py`), que la vuelve a abrir al cerrar el juego. Si el juego no llega a abrirse en 5
   minutos, también vuelve.
 - **Cuentas:** el recuadro inferior muestra la cuenta en uso y permite cambiarla.
 - **Logros:** progreso de cada juego, los que faltan y búsqueda de guías en el navegador.
 - **Excluir:** oculta un juego sin desinstalarlo.
-- **Letra:** la placa superior muestra la línea que suena en YouTube Music.
+- **Letra:** la barra superior muestra la línea que suena en YouTube Music.
 
 `F5` vuelve a leer las bibliotecas.
 
@@ -41,6 +45,8 @@ Aplicaciones → Inicio.
   notas salen de **GOG Galaxy**, con las tiendas conectadas en él.
 - Para cambiar de cuenta usa [AccountSwitcher](https://github.com/AngeloGDZ/AccountSwitcher). Sin
   él, los juegos se abren con la cuenta activa.
+- La nota es la de Metacritic, que se pide a Steam con el número del juego o su título. Si no la
+  tiene, la de GOG Galaxy o el porcentaje de reseñas positivas de Steam.
 - La letra se pide a [LRCLIB](https://lrclib.net), que recibe el título, el artista y la duración.
 - Las preferencias se guardan en `%APPDATA%\GLauncher`.
 
@@ -50,8 +56,10 @@ Aplicaciones → Inicio.
 | --- | --- |
 | `main.py` | Arranque e icono |
 | `launcher.py` | Ventana principal: cuadrícula, ficha y cuentas |
-| `frame.py` | Ventana sin marco y armazón del diseño |
+| `frame.py` | Ventana sin marco y barra de título |
 | `hud.py` | Colores, botones e iconos |
+| `scores.py` | Nota de cada juego |
+| `theme.py` | Colores de la ficha según la portada |
 | `filters.py` | Panel de filtros |
 | `achievementsview.py`, `achievements.py` | Logros |
 | `library.py`, `accounts.py`, `steamdata.py` | Lectura de tiendas y cuentas |

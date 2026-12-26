@@ -105,7 +105,7 @@ class _Section(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(4)
         box.setAlignment(Qt.AlignTop)
-        self.header = row_button(self.name, False, "option")
+        self.header = row_button(self.name, False, "fold")
         self.header.toggled.connect(self._fold)
         self.search = QLineEdit(objectName="boxed", placeholderText=f"Buscar en {self.name.lower()}",
                                 clearButtonEnabled=True)

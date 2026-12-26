@@ -14,6 +14,7 @@ import psutil
 
 CONFIG = Path(os.environ["APPDATA"]) / "AccountSwitcher" / "config.json"
 EXE = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "AccountSwitcher" / "AccSwitch.exe"
+MANAGER = EXE.with_name("AccountSwitcher.exe")  # ventana para guardar cuentas
 STEAM_KEY = r"Software\Valve\Steam"
 LAUNCHERS = {"steam": "steam.exe", "epic": "EpicGamesLauncher.exe"}
 
@@ -88,6 +89,10 @@ def running_game(folders):
     return None
 
 
+def is_running(name):
+    return any(process.info["name"] == name for process in psutil.process_iter(["name"]))
+
+
 def steam_game_running():
     return bool(steam_value("RunningAppID"))
 
@@ -109,6 +114,5 @@ def switch(account):
 
 
 def _reopen_epic(process):
-    if process.wait() == 0 and not any(
-            p.info["name"] == LAUNCHERS["epic"] for p in psutil.process_iter(["name"])):
+    if process.wait() == 0 and not is_running(LAUNCHERS["epic"]):
         os.startfile("com.epicgames.launcher://")

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 import config
 import startup
-from hud import BACKGROUND, draw_logo
+from hud import draw_logo
 from launcher import Launcher
 
 INSTANCE = "GLauncher-single-instance"
@@ -18,15 +18,11 @@ INSTANCE = "GLauncher-single-instance"
 
 def app_icon():
     icon = QIcon()
-    for side in (16, 24, 32, 48, 256):
+    for side in (16, 20, 24, 32, 40, 48, 64, 256):
         image = QPixmap(side, side)
         image.fill(Qt.transparent)
         painter = QPainter(image)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(BACKGROUND)
-        painter.drawRoundedRect(image.rect(), side * .2, side * .2)
-        draw_logo(painter, QRectF(side * .13, side * .11, side * .74, side * .74))
+        draw_logo(painter, QRectF(image.rect()))
         painter.end()
         icon.addPixmap(image)
     return icon

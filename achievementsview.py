@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QWidget)
 
 import achievements
-from hud import FILL_HOVER, LINE, MUTED, ORANGE, STEEL, TEXT, HudButton, chamfer, label
+from hud import FILL_HOVER, LINE, MUTED, ORANGE, STEEL, TEXT, HudButton, label, rounded
 
 
 def _count(value):
@@ -46,11 +46,11 @@ class _Row(QStyledItemDelegate):
         painter.save()
         painter.setRenderHint(QPainter.Antialiasing)
         hover = bool(option.state & (QStyle.State_MouseOver | QStyle.State_Selected))
-        body = chamfer(rect, 9)
-        painter.fillPath(body, QColor(FILL_HOVER if hover else "#18242e"))
+        body = rounded(rect, 8)
+        painter.fillPath(body, QColor(FILL_HOVER if hover else "#1f2a39"))
         painter.strokePath(body, QPen(QColor(STEEL if hover else LINE), 1.1))
         painter.fillRect(QRectF(rect.x() + 10, rect.y() + 14, 3, rect.height() - 24),
-                         QColor(ORANGE if item.done else "#476270"))
+                         QColor(ORANGE if item.done else "#4b5b70"))
         left = round(rect.x()) + 24
         side = QRect(round(rect.right()) - 130, round(rect.y()), 116, round(rect.height()))
         width = side.left() - left - 10

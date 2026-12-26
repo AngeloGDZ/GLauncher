@@ -6,7 +6,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QBrush, QColor, QImage, QImageReader, QPainter, QPainterPath, QPixmap
 
 import accounts
-from hud import chamfer
+from hud import rounded
 
 AVATAR = 26
 
@@ -32,12 +32,12 @@ class _CoverJob(QRunnable):
             pass  # la aplicación se está cerrando
 
     def _trimmed(self, image):
-        """A la medida exacta y con esquinas cortadas, para que dibujarla sea inmediato."""
+        """A la medida exacta y con esquinas redondas, para que dibujarla sea inmediato."""
         if image.isNull():
             return image
         result = QImage(self.size, QImage.Format_ARGB32_Premultiplied)
         result.fill(Qt.transparent)
-        shape = chamfer(QRectF(result.rect()), self.cut, every=True)
+        shape = rounded(result.rect(), self.cut)
         place = image.rect()
         place.moveCenter(result.rect().center())
         painter = QPainter(result)
