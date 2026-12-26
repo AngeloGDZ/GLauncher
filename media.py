@@ -9,7 +9,7 @@ from winrt.windows.media.control import (
     GlobalSystemMediaTransportControlsSessionManager as SessionManager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status)
 
-APP_ID_PREFIX = "music.youtube.com"
+APP_ID_PREFIXES = "music.youtube.com", "GameHub"  # la app de Edge y el navegador de Game Hub
 INTERVAL = 0.25
 
 
@@ -66,10 +66,13 @@ class MediaWatcher:
             await asyncio.sleep(INTERVAL)
 
     async def _read(self, manager):
-        session = next((s for s in manager.get_sessions()
-                        if s.source_app_user_model_id.startswith(APP_ID_PREFIX)), None)
-        if session is None:
+        sessions = [s for s in manager.get_sessions()
+                    if s.source_app_user_model_id.startswith(APP_ID_PREFIXES)]
+        if not sessions:
             return None
+        # Con varios abiertos, el que suena
+        session = next((s for s in sessions
+                        if s.get_playback_info().playback_status == Status.PLAYING), sessions[0])
         properties = await session.try_get_media_properties_async()
         playback = session.get_playback_info()
         timeline = session.get_timeline_properties()
