@@ -14,6 +14,7 @@ DEFAULTS = {
     "reversed": False,  # orden al revés
     "place": None,  # [x, y, ancho, alto] de la ventana
     "maximized": False,
+    "phone_code": "",  # código del celular vinculado; vacío si no hay
     "startup_added": False,  # si ya se apuntó una vez al inicio de Windows
 }
 

@@ -34,6 +34,10 @@ Aplicaciones → Inicio.
   minutos, también vuelve.
 - **Cuentas:** el recuadro inferior muestra la cuenta en uso y permite cambiarla. «Añadir cuenta»
   abre el inicio de sesión de Steam o el programa de otra tienda; la contraseña se escribe allí.
+- **Celular:** «Vincular celular» muestra una dirección y un código para GB Personal, que así puede
+  cambiar las notificaciones del reloj mientras juegas. El celular pregunta por la red de la casa si
+  se está jugando (puerto 48620) y solo recibe un sí o un no. Un juego abierto fuera de GLauncher se
+  detecta solo con GLauncher abierto. Si el router cambia la dirección, hay que vincular de nuevo.
 - **Logros:** progreso de cada juego, los que faltan y búsqueda de guías en el navegador.
 - **Excluir:** oculta un juego sin desinstalarlo.
 - **Letra:** la barra superior muestra la línea que suena en YouTube Music.
@@ -71,5 +75,6 @@ Aplicaciones → Inicio.
 | `covers.py` | Portadas y fotos de perfil |
 | `nowplaying.py`, `media.py`, `lyrics.py` | Letra de la canción |
 | `waiting.py` | Espera a que acabe el juego |
+| `playstatus.py` | Respuesta al celular vinculado |
 | `startup.py` | Inicio con Windows |
 | `config.py` | Preferencias |

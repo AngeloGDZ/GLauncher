@@ -1,6 +1,7 @@
 """Ventana de GLauncher: los juegos de todas las bibliotecas, su ficha y las cuentas."""
 import os
 import random
+import secrets
 import threading
 import time
 from datetime import datetime
@@ -18,6 +19,7 @@ import accounts
 import achievements
 import config
 import library
+import waiting
 from achievementsview import AchievementsView
 from covers import AVATAR, Avatars, Covers
 from filters import FilterPanel, spanish, traits
@@ -26,6 +28,7 @@ from hud import (
     CYAN, LINE, MUTED, ORANGE, STEEL, STYLE, TEXT, HudButton, Popup, blend, clear, draw_icon, glow,
     label, row_button, rounded, rule, scroll_column)
 from nowplaying import NowPlaying
+from playstatus import PlayStatus, address
 from scores import Scores
 from theme import DEFAULT, of as theme_of
 
@@ -484,6 +487,8 @@ class Launcher(HudWindow):
         QShortcut(QKeySequence.Refresh, self, self.reload)
         self.song = NowPlaying(self)
         self.song.changed.connect(self.set_headline)
+        self._status = None  # lo que le responde al celular, si hay uno vinculado
+        self._start_status()
 
     # --- Construcción ---
     def _sidebar(self):
@@ -1002,6 +1007,10 @@ class Launcher(HudWindow):
         add.setToolTip("Iniciar sesión en Steam o en otra tienda")
         add.clicked.connect(lambda: self._open_sign_in(add, self.sign_ins))
         self.accounts_box.addWidget(add)
+        phone = self.phone_button = HudButton(self._phone_text(), "row", "phone")
+        phone.setToolTip("Para que GB Personal cambie las notificaciones del reloj mientras juegas")
+        phone.clicked.connect(self._open_phone)
+        self.accounts_box.addWidget(phone)
 
     def _open_accounts(self, store, button):
         self.popup.fill(f"Cuenta de {library.STORES[store]}")
@@ -1048,6 +1057,53 @@ class Launcher(HudWindow):
         elif self._start(lambda: library.open_client(store, self.sign_ins[store]),
                          f"No se pudo abrir {name}."):
             self.say(f"Inicia sesión en la ventana de {name}.")
+
+    # --- Celular ---
+    def _phone_text(self):
+        return "Celular vinculado" if self.preferences["phone_code"] else "Vincular celular"
+
+    def _open_phone(self):
+        """Datos que se escriben en GB Personal. El código se crea la primera vez."""
+        if not self.preferences["phone_code"]:
+            self._set_phone_code(f"{secrets.randbelow(10 ** 6):06}")
+        place = address()
+        self.popup.fill("Vincular celular")
+        if place:
+            self.popup.text("En GB Personal: Ajustes > Notificaciones > Mientras juegas > "
+                            "Vincular un equipo.")
+            self.popup.text(f"Dirección: {place}", "heading")
+            self.popup.text(f"Código: {self.preferences['phone_code']}", "heading")
+            self.popup.text("El celular tiene que estar en la misma red. Si Windows pregunta, "
+                            "permite el acceso en redes privadas.")
+        else:
+            self.popup.text("Este equipo no está conectado a ninguna red.")
+
+        def unlink():
+            self.popup.hide()
+            self._set_phone_code("")
+            self.say("Celular desvinculado. Quita también este equipo en GB Personal.")
+        self.popup.buttons(("Desvincular", unlink))
+        self.popup.open_below(self.phone_button)
+
+    def _set_phone_code(self, code):
+        self.remember("phone_code", code)
+        self._start_status()
+        self.phone_button.setText(self._phone_text())
+
+    def _start_status(self):
+        self.stop_status()
+        if self.preferences["phone_code"]:
+            self._status = PlayStatus(self.preferences["phone_code"], self._is_playing)
+
+    def stop_status(self):
+        if self._status:
+            self._status.stop()
+            self._status = None
+
+    def _is_playing(self):
+        """Los juegos abiertos fuera de GLauncher. Se llama desde otro hilo."""
+        return waiting.open_game([copy.folder for game in self.games if not self.is_excluded(game)
+                                  for copy in game.copies if copy.folder])
 
     def _can_switch(self, account):
         return self._can_close(account.store, f"cambiar a la cuenta {account.name}")

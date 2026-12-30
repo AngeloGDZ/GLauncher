@@ -39,11 +39,11 @@ def already_running():
     return True
 
 
-def wait_for(copy):
+def wait_for(copy, code):
     """Deja un proceso mínimo que volverá a abrir GLauncher cuando acabe el juego."""
     subprocess.Popen(
         [startup.PYTHON, "-I", "-S", startup.MAIN.with_name("waiting.py"), copy.folder,
-         copy.id if copy.store == "steam" else "", config.PATH.with_name("playing")],
+         copy.id if copy.store == "steam" else "", config.PATH.with_name("playing"), code],
         cwd=startup.MAIN.parent)
 
 
@@ -69,10 +69,11 @@ def main():
         """Mientras se juega, la aplicación se cierra para liberar memoria."""
         try:
             window.save()
-            wait_for(copy)
+            wait_for(copy, window.preferences["phone_code"])
         except OSError:
             window.showMinimized()
             return
+        window.stop_status()  # deja el puerto al proceso que espera
         server.close()
         window.hide()
         QTimer.singleShot(1500, app.quit)  # margen para que Windows entregue la orden de abrir

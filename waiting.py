@@ -1,7 +1,9 @@
 """Lo único que queda en marcha mientras se juega: espera a que acabe el juego y abre GLauncher.
 
 Es un proceso aparte, sin interfaz ni dependencias, para ocupar lo mínimo:
-    pythonw -I -S waiting.py <carpeta del juego> <id de Steam o ""> <archivo de turno>
+    pythonw -I -S waiting.py <carpeta del juego> <id de Steam o ""> <archivo de turno> <código o "">
+
+Con el código de un celular vinculado, también le responde que se está jugando.
 """
 import ctypes
 import os
@@ -44,8 +46,12 @@ def _path(pid):
     return text.value if found else ""
 
 
-def _inside(pids, folder):
-    return any(os.path.normcase(_path(pid)).startswith(folder) for pid in pids)
+def _root(folder):
+    return os.path.normcase(os.path.abspath(folder)).rstrip("\\") + "\\"
+
+
+def _inside(pids, *roots):
+    return any(os.path.normcase(_path(pid)).startswith(roots) for pid in pids)
 
 
 def _with_window():
@@ -68,6 +74,11 @@ def _processes():
     return pids[:used.value // ctypes.sizeof(wintypes.DWORD)]
 
 
+def open_game(folders):
+    """Si hay una ventana de un programa que está en alguna de `folders`."""
+    return bool(folders) and _inside(_with_window(), *map(_root, folders))
+
+
 def _steam_app():
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
@@ -76,9 +87,9 @@ def _steam_app():
         return ""
 
 
-def wait(folder, steam_id, current):
-    """Vuelve al acabar el juego. False si otra partida tomó el turno."""
-    folder = os.path.normcase(os.path.abspath(folder)).rstrip("\\") + "\\"
+def wait(folder, steam_id, current, opened=lambda: None):
+    """Vuelve al acabar el juego. False si otra partida tomó el turno. Avisa cuando se abre."""
+    folder = _root(folder)
     started = windowed = False
     last = time.monotonic()  # última vez que se le vio
     while current():
@@ -86,6 +97,8 @@ def wait(folder, steam_id, current):
         steam = bool(steam_id) and _steam_app() == steam_id
         # Si nunca se le ve una ventana, puede estar fuera de su carpeta: manda lo que diga Steam
         if window or (steam and not windowed):
+            if not started:
+                opened()
             started, windowed = True, windowed or window
             last = time.monotonic()
         else:
@@ -100,7 +113,7 @@ def wait(folder, steam_id, current):
 
 
 def main():
-    folder, steam_id, turn = sys.argv[1:4]
+    folder, steam_id, turn, code = sys.argv[1:5]
     mine = str(os.getpid())
     with open(turn, "w", encoding="utf-8") as file:
         file.write(mine)
@@ -114,9 +127,15 @@ def main():
 
     process = kernel32.GetCurrentProcess()
     kernel32.SetPriorityClass(process, BELOW_NORMAL)
+    here = os.path.dirname(os.path.abspath(__file__))
+    playing = []
+    if code:
+        sys.path.append(here)  # con -I no está
+        from playstatus import PlayStatus
+        PlayStatus(code, lambda: bool(playing))
     kernel32.K32EmptyWorkingSet(process)
-    if wait(folder, steam_id, current):
-        launcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "main.py")
+    if wait(folder, steam_id, current, lambda: playing.append(True)):
+        launcher = os.path.join(here, "main.py")
         subprocess.Popen([sys.executable, launcher], creationflags=NORMAL,
                          cwd=os.path.dirname(launcher))
 

@@ -81,7 +81,7 @@ def glow(painter, path, color, width=1.4, strength=1.0):
 # --- Iconos ---
 GLYPHS = {"favorites": "\ue735", "missing": "\ue753",
           "excluded": "\ued1a", "search": "\ue721", "back": "\ue72b", "star": "\ue734",
-          "folder": "\ue8b7", "add": "\ue710", "open": "\ue70e",
+          "folder": "\ue8b7", "add": "\ue710", "phone": "\ue8ea", "open": "\ue70e",
           "closed": "\ue70d"}
 
 
