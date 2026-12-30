@@ -32,7 +32,8 @@ Aplicaciones → Inicio.
 - **Mientras juegas:** la aplicación se cierra para no gastar memoria y queda solo un proceso mínimo
   (`waiting.py`), que la vuelve a abrir al cerrar el juego. Si el juego no llega a abrirse en 5
   minutos, también vuelve.
-- **Cuentas:** el recuadro inferior muestra la cuenta en uso y permite cambiarla.
+- **Cuentas:** el recuadro inferior muestra la cuenta en uso y permite cambiarla. «Añadir cuenta»
+  abre el inicio de sesión de Steam o el programa de otra tienda; la contraseña se escribe allí.
 - **Logros:** progreso de cada juego, los que faltan y búsqueda de guías en el navegador.
 - **Excluir:** oculta un juego sin desinstalarlo.
 - **Letra:** la barra superior muestra la línea que suena en YouTube Music.
@@ -43,8 +44,11 @@ Aplicaciones → Inicio.
 
 - De los archivos que cada tienda guarda en el PC. Las bibliotecas completas, los géneros y las
   notas salen de **GOG Galaxy**, con las tiendas conectadas en él.
-- Para cambiar de cuenta usa [AccountSwitcher](https://github.com/AngeloGDZ/AccountSwitcher). Sin
-  él, los juegos se abren con la cuenta activa.
+- Las cuentas de Steam son las que han iniciado sesión en este PC. Para cambiar entre ellas,
+  GLauncher reinicia Steam con la elegida (`AutoLoginUser` y `loginusers.vdf`, con copia `.bak`).
+- Para cambiar entre cuentas de Epic usa
+  [AccountSwitcher](https://github.com/AngeloGDZ/AccountSwitcher). Sin él, sus juegos se abren con
+  la cuenta activa.
 - La nota es la de Metacritic, que se pide a Steam con el número del juego o su título. Si no la
   tiene, la de GOG Galaxy o el porcentaje de reseñas positivas de Steam.
 - La letra se pide a [LRCLIB](https://lrclib.net), que recibe el título, el artista y la duración.
@@ -63,6 +67,7 @@ Aplicaciones → Inicio.
 | `filters.py` | Panel de filtros |
 | `achievementsview.py`, `achievements.py` | Logros |
 | `library.py`, `accounts.py`, `steamdata.py` | Lectura de tiendas y cuentas |
+| `steamlogin.py` | Reinicio de Steam con otra cuenta |
 | `covers.py` | Portadas y fotos de perfil |
 | `nowplaying.py`, `media.py`, `lyrics.py` | Letra de la canción |
 | `waiting.py` | Espera a que acabe el juego |

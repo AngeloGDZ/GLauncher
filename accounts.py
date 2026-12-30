@@ -1,9 +1,11 @@
-"""Cuentas de Steam y Epic guardadas en AccountSwitcher, y cómo abrir juegos con ellas.
+"""Cuentas de Steam y Epic, y cómo abrir juegos con ellas.
 
-GLauncher solo lee su configuración. El cambio de cuenta lo hace siempre AccSwitch.exe.
+Las de Steam son las que han iniciado sesión en este PC; AccountSwitcher, si está, añade las suyas.
+Las guardadas en él las cambia AccSwitch.exe; las demás, steamlogin.py.
 """
 import json
 import os
+import re
 import subprocess
 import threading
 import winreg
@@ -12,10 +14,14 @@ from pathlib import Path
 
 import psutil
 
+import startup
+
 CONFIG = Path(os.environ["APPDATA"]) / "AccountSwitcher" / "config.json"
 EXE = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "AccountSwitcher" / "AccSwitch.exe"
 MANAGER = EXE.with_name("AccountSwitcher.exe")  # ventana para guardar cuentas
 STEAM_KEY = r"Software\Valve\Steam"
+# Una cuenta en loginusers.vdf. Los nombres entre comillas pueden llevar llaves
+STEAM_USER = re.compile(r'"(\d+)"\s*\{((?:"(?:[^"\\]|\\.)*"|\s)*)\}')
 LAUNCHERS = {"steam": "steam.exe", "epic": "EpicGamesLauncher.exe"}
 
 
@@ -26,6 +32,7 @@ class Account:
     name: str
     login: str = field(repr=False, default="")
     steam_id: str = field(repr=False, default="")
+    saved: bool = False  # en AccountSwitcher
 
 
 @dataclass
@@ -55,21 +62,46 @@ def avatar(account):
     return str(path) if account.steam_id and path.is_file() else ""
 
 
-def load():
-    """Sin AccountSwitcher no hay cuentas: los juegos se abren con la sesión que haya."""
+def steam_users():
+    """Cuentas que han iniciado sesión en Steam en este PC."""
+    path = Path(steam_value("SteamPath") or "") / "config" / "loginusers.vdf"
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    found = []
+    for steam_id, body in STEAM_USER.findall(text):
+        values = {key.lower(): re.sub(r"\\(.)", r"\1", value) for key, value in
+                  re.findall(r'"(\w+)"\s+"((?:[^"\\]|\\.)*)"', body)}
+        login = values.get("accountname")
+        if login:  # el mismo id que les da AccountSwitcher
+            found.append(Account(f"steam-{steam_id}", "steam", values.get("personaname") or login,
+                                 login, steam_id))
+    return found
+
+
+def _saved():
+    """(cuentas, juegos asignados, cuentas en uso) de AccountSwitcher; vacíos si no está."""
     try:
         data = json.loads(CONFIG.read_text(encoding="utf-8-sig"))
         if not EXE.is_file():
-            return Accounts()
+            return [], {}, {}
         found = [Account(a["id"], a["launcher"].lower(), a.get("displayName") or "Cuenta",
-                         a.get("login") or "", a.get("externalId") or "")
+                         a.get("login") or "", a.get("externalId") or "", saved=True)
                  for a in data.get("accounts") or []]
         profiles = {f"{g['launcher']}_{g['gameId']}".lower(): g["accountId"]
                     for g in data.get("games") or []}
         active = {store.lower(): account
                   for store, account in (data.get("activeAccountIds") or {}).items()}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return Accounts()
+        return [], {}, {}
+    return found, profiles, active
+
+
+def load():
+    found, profiles, active = _saved()
+    logins = {a.login.lower() for a in found if a.store == "steam"}
+    found += [user for user in steam_users() if user.login.lower() not in logins]
     # Igual que AccSwitch: en Steam manda la sesión real, no la última que él cambió
     login = str(steam_value("AutoLoginUser") or "").lower()
     current = next((a.id for a in found if a.store == "steam" and a.login.lower() == login), None)
@@ -102,12 +134,30 @@ def _run(*arguments):
                             creationflags=subprocess.CREATE_NO_WINDOW)
 
 
+def _restart_steam(*arguments):
+    subprocess.Popen([startup.PYTHON, startup.MAIN.with_name("steamlogin.py"), *arguments],
+                     cwd=startup.MAIN.parent)
+
+
+def sign_in_steam():
+    """Abre Steam en su ventana de inicio de sesión. Las cuentas que ya tenía no se pierden."""
+    _restart_steam("")
+
+
 def launch(store, game_id, account):
-    """Abre el juego; AccSwitch solo reinicia el launcher si la cuenta es otra."""
-    _run("launch", f"{store}:{game_id}", "--account", account.id)
+    """Abre el juego; el launcher solo se reinicia si la cuenta es otra."""
+    if account.saved:
+        _run("launch", f"{store}:{game_id}", "--account", account.id)
+    elif str(steam_value("AutoLoginUser") or "").lower() == account.login.lower():
+        os.startfile(f"steam://rungameid/{game_id}")
+    else:
+        _restart_steam(account.login, game_id)
 
 
 def switch(account):
+    if not account.saved:
+        _restart_steam(account.login)
+        return
     process = _run("switch", account.store, account.id)
     if account.store == "epic":  # AccSwitch no siempre encuentra Epic para volver a abrirlo
         threading.Thread(target=_reopen_epic, args=(process,), daemon=True).start()

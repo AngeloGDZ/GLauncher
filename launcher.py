@@ -450,6 +450,7 @@ class Launcher(HudWindow):
         self.view = "installed"
         self.chosen = set()  # bibliotecas del filtro: (tienda, cuenta o ""); vacío son todas
         self.clients = set()  # tiendas con su programa instalado
+        self.sign_ins = {}  # tienda donde se puede iniciar sesión -> su programa
         self.reversed = bool(preferences["reversed"])
         self.selected = None
         self._route = []  # puntos por los que pasa la elección al azar; vacía si no hay
@@ -514,9 +515,7 @@ class Launcher(HudWindow):
         self.accounts_box = QVBoxLayout(self.accounts_holder)
         self.accounts_box.setContentsMargins(0, 8, 11, 0)
         self.accounts_box.setSpacing(5)
-        self.accounts_rule = rule()
-        self.accounts_rule.hide()
-        box.addWidget(self.accounts_rule)
+        box.addWidget(rule())
         box.addWidget(self.accounts_holder)
         return side
 
@@ -722,6 +721,7 @@ class Launcher(HudWindow):
             return
         self.known, self.games = known, games
         self.clients = library.ready_clients()
+        self.sign_ins = library.sign_in_clients()
         self.grid.itemDelegate().avatars.clear()
         self._read_traits()
         self._fill_sources()
@@ -980,8 +980,11 @@ class Launcher(HudWindow):
 
     # --- Cuentas ---
     def _refresh_accounts(self):
+        before = {account.id for account in self.known.all}
         self.known = accounts.load()  # la cuenta puede haber cambiado desde fuera
         self._fill_accounts()
+        if before != {account.id for account in self.known.all}:
+            self.reload()  # una cuenta nueva trae sus juegos
 
     def _fill_accounts(self):
         clear(self.accounts_box)
@@ -995,7 +998,10 @@ class Launcher(HudWindow):
                                    picture=None if photo.isNull() else photo)
                 button.clicked.connect(lambda _=False, s=store, b=button: self._open_accounts(s, b))
                 self.accounts_box.addWidget(button)
-        self.accounts_rule.setVisible(bool(self.known.all))
+        add = HudButton("Añadir cuenta", "row", "add")
+        add.setToolTip("Iniciar sesión en Steam o en otra tienda")
+        add.clicked.connect(lambda: self._open_sign_in(add, self.sign_ins))
+        self.accounts_box.addWidget(add)
 
     def _open_accounts(self, store, button):
         self.popup.fill(f"Cuenta de {library.STORES[store]}")
@@ -1009,18 +1015,53 @@ class Launcher(HudWindow):
                     self.say(f"Cambiando a {account.name}…")
                     QTimer.singleShot(6000, self._refresh_accounts)
             self.popup.row(account.name, current, pick)
+        if store in self.sign_ins:
+            self.popup.buttons(("Añadir otra cuenta", lambda: self._open_sign_in(button, [store])))
         self.popup.open_below(button)
 
+    def _open_sign_in(self, button, stores):
+        """Tiendas donde iniciar sesión. La contraseña se escribe en el programa de cada una."""
+        self.popup.fill("Iniciar sesión")
+        if not stores:
+            self.popup.text("No hay ninguna tienda instalada. Instala Steam u otra y pulsa F5.")
+        for store in stores:
+            def pick(store=store):
+                self.popup.hide()
+                self._sign_in(store)
+            self.popup.buttons((f"Iniciar sesión en {library.STORES[store]}", pick))
+        if "steam" in stores:
+            self.popup.text("Steam se cerrará y volverá a abrirse para que entres con otra cuenta. "
+                            "Marca «Recordarme» para poder cambiar entre ellas desde aquí.")
+        if set(stores) - {"steam"}:
+            self.popup.text("Las demás tiendas abren su programa: si ya hay una sesión, ciérrala "
+                            "en él para entrar con otra.")
+        self.popup.open_below(button)
+
+    def _sign_in(self, store):
+        name = library.STORES[store]
+        if store == "steam":
+            if self._can_close(store, "iniciar sesión con otra cuenta") and self._start(
+                    accounts.sign_in_steam, "No se pudo abrir Steam."):
+                self.say("Abriendo Steam. Inicia sesión en su ventana y vuelve aquí.")
+        elif store == "epic" and accounts.EXE.is_file() and accounts.MANAGER.is_file():
+            self._start(lambda: os.startfile(accounts.MANAGER), "No se pudo abrir AccountSwitcher.")
+        elif self._start(lambda: library.open_client(store, self.sign_ins[store]),
+                         f"No se pudo abrir {name}."):
+            self.say(f"Inicia sesión en la ventana de {name}.")
+
     def _can_switch(self, account):
+        return self._can_close(account.store, f"cambiar a la cuenta {account.name}")
+
+    def _can_close(self, store, purpose):
         """Cambiar de cuenta cierra la tienda, y con ella podría cerrarse el juego."""
-        if account.store == "steam":
+        if store == "steam":
             busy = accounts.steam_game_running()
         else:
             busy = accounts.running_game([c.folder for g in self.games for c in g.copies
-                                          if c.store == account.store and c.folder])
+                                          if c.store == store and c.folder])
         if busy:
-            self.say(f"Tienes un juego de {library.STORES[account.store]} abierto. Ciérralo "
-                     f"antes de cambiar a la cuenta {account.name}.")
+            self.say(f"Tienes un juego de {library.STORES[store]} abierto. Ciérralo "
+                     f"antes de {purpose}.")
         return not busy
 
     # --- Preferencias por juego ---
@@ -1237,12 +1278,11 @@ class Launcher(HudWindow):
                 button.clicked.connect(
                     lambda _=False, c=copy, o=option: self._choose_copy(game, c, o))
                 self.details.addWidget(button)
-        if self.known.of(chosen.store) and accounts.MANAGER.is_file():
+        if chosen.store in self.sign_ins:
             add = HudButton("Añadir cuenta", "option", "add")
             add.choose(False)
-            add.setToolTip("Abre AccountSwitcher, donde se guardan las cuentas")
-            add.clicked.connect(lambda: self._start(
-                lambda: os.startfile(accounts.MANAGER), "No se pudo abrir AccountSwitcher."))
+            add.setToolTip(f"Iniciar sesión en {library.STORES[chosen.store]}")
+            add.clicked.connect(lambda: self._open_sign_in(add, [chosen.store]))
             self.details.addWidget(add)
         others = [library.STORES[c.store] for c in game.copies if not c.installed]
         if game.installed and others:

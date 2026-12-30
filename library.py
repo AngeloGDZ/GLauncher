@@ -130,6 +130,31 @@ def ready_clients():
     return ready
 
 
+def _program(scheme):
+    """Programa que Windows abre con esas direcciones, o "" si no hay."""
+    try:
+        command = winreg.QueryValue(winreg.HKEY_CLASSES_ROOT, scheme + r"\shell\open\command")
+    except OSError:
+        return ""
+    match = re.match(r'"([^"]+)"|(.+?\.exe)', command or "", re.IGNORECASE)
+    path = match and (match[1] or match[2])
+    return path if path and os.path.isfile(path) else ""
+
+
+def sign_in_clients():
+    """Tiendas instaladas donde se puede iniciar sesión -> su programa."""
+    schemes = {store: address.partition(":")[0] for store, (_, _, address) in CLIENTS.items()}
+    programs = {store: _program(scheme) for store, scheme in
+                (schemes | {"riot": "riotclient"}).items()}
+    return {store: program for store, program in programs.items() if program}
+
+
+def open_client(store, program):
+    """Abre el programa de la tienda, que pide iniciar sesión si no la hay."""
+    # El programa registrado por EA solo atiende direcciones: por sí solo no abre la ventana
+    os.startfile(CLIENTS["ea"][2] if store == "ea" else program)
+
+
 def simplify(title):
     return re.sub(r"[^\w]|_", "", title.lower().replace("™", "").replace("®", ""))
 
